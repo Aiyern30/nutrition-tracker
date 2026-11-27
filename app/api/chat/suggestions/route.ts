@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { openRouter, openRouterChatOptions } from "../openrouter";
+import { openRouter, openRouterTextOptions } from "@/lib/openrouter";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
                ["Question 1", "Question 2", "Question 3", "Question 4"]`;
 
     const response = await openRouter.chat.completions.create({
-      ...openRouterChatOptions,
+      ...openRouterTextOptions,
       messages: [
         { role: "system", content: systemPrompt },
         ...messages,

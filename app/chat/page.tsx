@@ -224,6 +224,7 @@ export default function ChatPage() {
 
       if (!response.ok) {
         if (response.status === 429) replyError = t.chat.rateLimitError;
+        if (response.status === 503) replyError = t.common.aiUnavailable;
         throw new Error(`Chat request failed (${response.status})`);
       }
 

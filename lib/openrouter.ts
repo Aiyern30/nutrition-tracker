@@ -6,7 +6,7 @@ export const openRouter = apiKey
   ? new OpenAI({ apiKey, baseURL: "https://openrouter.ai/api/v1" })
   : null;
 
-export const openRouterChatOptions = {
+export const openRouterTextOptions = {
   model: "baidu/ernie-5.5-flash-preview:free",
   reasoning: { effort: "none" },
 };

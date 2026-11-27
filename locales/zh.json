@@ -62,6 +62,8 @@
     "setupProfile": "设置个人资料",
     "creatingPlan": "正在生成计划...",
     "generatePlan": "生成膳食计划",
+    "generateError": "无法生成膳食计划，请重试。",
+    "rateLimitError": "膳食计划已达到 AI 请求上限，请稍后重试。",
     "dailyOverview": "每日概览",
     "calories": "卡路里",
     "protein": "蛋白质",
@@ -400,6 +402,7 @@
     "goToMealPlanner": "前往膳食计划"
   },
   "common": {
+    "aiUnavailable": "此 AI 功能暂不可用，服务器缺少 AI 配置。",
     "loading": "加载中...",
     "saving": "保存中...",
     "save": "保存",

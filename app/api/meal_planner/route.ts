@@ -1,14 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-import { createClient } from "@/lib/supabase/server";
+import { RateLimitError } from "openai";
+import { z } from "zod";
+import { openRouter, openRouterTextOptions } from "@/lib/openrouter";
 
-const ERNIE_API_KEY = process.env.ERNIE_API_KEY;
-const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY; // Add this to your .env
+const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
 
-// Initialize OpenAI client for Baidu Ernie
-const client = new OpenAI({
-  apiKey: ERNIE_API_KEY || "dummy",
-  baseURL: "https://aistudio.baidu.com/llm/lmapi/v3",
+const nutritionSchema = z.object({
+  calories: z.number().nonnegative().finite(),
+  protein: z.number().nonnegative().finite(),
+  carbs: z.number().nonnegative().finite(),
+  fats: z.number().nonnegative().finite(),
+});
+
+const mealPlanSchema = z.object({
+  date: z.string(),
+  summary: z.string(),
+  total_nutrition: nutritionSchema,
+  meals: z.array(z.object({
+    type: z.string().min(1),
+    name: z.string().min(1),
+    description: z.string(),
+    items: z.array(z.string()).min(1),
+    nutrition: nutritionSchema,
+    tips: z.string(),
+  })).min(1),
 });
 
 interface UserProfile {
@@ -82,7 +97,7 @@ async function getUnsplashFoodImage(
 }
 
 // Improved placeholder with varied high-quality food images based on meal type
-function getPlaceholderImage(mealName: string, mealType: string): string {
+function getPlaceholderImage(mealType: string): string {
   const typeLower = mealType.toLowerCase();
 
   // High-quality static fallback images from Unsplash
@@ -118,21 +133,22 @@ function getPlaceholderImage(mealName: string, mealType: string): string {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!ERNIE_API_KEY) {
+    if (!openRouter) {
+      console.error("OPENROUTER_API_KEY is not set");
       return NextResponse.json(
-        { error: "ERNIE_API_KEY is not set" },
-        { status: 500 }
+        { error: "AI service is not configured" },
+        { status: 503 }
       );
     }
 
-    const data = await request.json();
+    const data = await request.json().catch(() => null);
 
     if (!data) {
       return NextResponse.json({ error: "No data provided" }, { status: 400 });
     }
 
     const { profile = {}, date = "", language: lang = "en" } = data;
-    const user_profile: UserProfile = profile;
+    const user_profile: UserProfile = profile ?? {};
 
     // Construct prompt based on user profile
     const profile_text = `
@@ -234,104 +250,51 @@ export async function POST(request: NextRequest) {
             `;
     }
 
-    const messages = [{ role: "user" as const, content: prompt }];
-
-    const response = await client.chat.completions.create({
-      model: "ernie-4.0-turbo-8k",
-      messages: messages,
+    const response = await openRouter.chat.completions.create({
+      ...openRouterTextOptions,
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
       temperature: 0.85,
-      max_completion_tokens: 2048,
+      max_tokens: 2048,
       stream: false,
     });
 
-    if (response.choices && response.choices.length > 0) {
-      const resultText = response.choices[0].message.content || "";
+    const resultText = response.choices?.[0]?.message?.content ?? "";
+    const startIndex = resultText.indexOf("{");
+    const endIndex = resultText.lastIndexOf("}");
+    let result: unknown;
+    try {
+      result = JSON.parse(resultText.slice(startIndex, endIndex + 1));
+    } catch {
+      console.error("Meal planner returned invalid JSON", { generationId: response.id });
+      return NextResponse.json({ error: "Invalid meal plan from AI" }, { status: 502 });
+    }
 
-      // Minimal cleanup to extract JSON
-      const startIdx = resultText.indexOf("{");
-      const endIdx = resultText.lastIndexOf("}") + 1;
-
-      if (startIdx !== -1 && endIdx > startIdx) {
-        const jsonStr = resultText.substring(startIdx, endIdx);
-        try {
-          const mealPlan = JSON.parse(jsonStr);
-
-          // ---------------------------------------------------------
-          // Image Generation Logic - Using Unsplash
-          // ---------------------------------------------------------
-          try {
-            // Add images to each meal
-            await Promise.all(
-              mealPlan.meals.map(async (meal: any, index: number) => {
-                try {
-                  let imageUrl = null;
-
-                  // Try to get image from Unsplash if API key is available
-                  if (UNSPLASH_ACCESS_KEY) {
-                    imageUrl = await getUnsplashFoodImage(
-                      meal.name,
-                      meal.items,
-                      meal.type
-                    );
-                  }
-
-                  // Fallback to placeholder if Unsplash fails or no API key
-                  if (!imageUrl) {
-                    imageUrl = getPlaceholderImage(meal.name, meal.type);
-                  }
-
-                  meal.image_url = imageUrl;
-                } catch (innerErr) {
-                  console.error(
-                    `Failed to get image for meal ${index}:`,
-                    innerErr
-                  );
-                  // Use placeholder as final fallback
-                  meal.image_url = getPlaceholderImage(meal.name, meal.type);
-                }
-              })
-            );
-          } catch (imgError) {
-            console.error(
-              "Image generation process failed (non-critical):",
-              imgError
-            );
-            // Add placeholder images for all meals
-            mealPlan.meals.forEach((meal: any) => {
-              meal.image_url = getPlaceholderImage(meal.name, meal.type);
-            });
-          }
-
-          return NextResponse.json({
-            success: true,
-            plan: mealPlan,
-          });
-        } catch (je) {
-          console.error("JSON Parse Error:", je, "String:", jsonStr);
-          return NextResponse.json(
-            { error: "Invalid JSON format from AI" },
-            { status: 500 }
-          );
-        }
-      } else {
-        return NextResponse.json(
-          { error: "Could not locate JSON in ERNIE response" },
-          { status: 500 }
-        );
-      }
-    } else {
+    const parsed = mealPlanSchema.safeParse(result);
+    if (!parsed.success) {
+      console.error("Meal planner returned an invalid plan", { generationId: response.id });
       return NextResponse.json(
-        { error: "No response from ERNIE" },
-        { status: 500 }
+        { error: "Invalid meal plan from AI" },
+        { status: 502 }
       );
     }
+
+    const meals = await Promise.all(parsed.data.meals.map(async (meal) => {
+      const photo = UNSPLASH_ACCESS_KEY
+        ? await getUnsplashFoodImage(meal.name, meal.items, meal.type)
+        : null;
+      return { ...meal, image_url: photo || getPlaceholderImage(meal.type) };
+    }));
+
+    return NextResponse.json({
+      success: true,
+      plan: { ...parsed.data, date: date || parsed.data.date, meals },
+    });
   } catch (error) {
     console.error("Error in meal planner API:", error);
     return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "Internal Server Error",
-      },
-      { status: 500 }
+      { error: "Meal planner request failed" },
+      { status: error instanceof RateLimitError ? 429 : 502 }
     );
   }
 }

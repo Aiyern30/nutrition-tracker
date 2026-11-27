@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RateLimitError } from "openai";
-import { openRouter, openRouterChatOptions } from "./openrouter";
+import { openRouter, openRouterTextOptions } from "@/lib/openrouter";
 
 export async function POST(request: NextRequest) {
     try {
         if (!openRouter) {
             console.error("OPENROUTER_API_KEY is not set");
             return NextResponse.json(
-                { error: "AI chat is unavailable" },
-                { status: 500 }
+                { error: "AI service is not configured" },
+                { status: 503 }
             );
         }
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
         const formattedMessages = [systemPrompt, ...messages];
 
         const response = await openRouter.chat.completions.create({
-            ...openRouterChatOptions,
+            ...openRouterTextOptions,
             messages: formattedMessages,
             max_tokens: 2048,
             stream: false,

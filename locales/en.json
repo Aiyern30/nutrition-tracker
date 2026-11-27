@@ -62,6 +62,8 @@
     "setupProfile": "Set up Profile",
     "creatingPlan": "Creating your plan...",
     "generatePlan": "Generate Meal Plan",
+    "generateError": "Failed to generate meal plan. Please try again.",
+    "rateLimitError": "Meal Planner has reached its AI request limit. Please try again later.",
     "dailyOverview": "Daily Overview",
     "calories": "Calories",
     "protein": "Protein",
@@ -400,6 +402,7 @@
     "goToMealPlanner": "Go to Meal Planner"
   },
   "common": {
+    "aiUnavailable": "This AI feature is unavailable. The server is missing its AI configuration.",
     "loading": "Loading...",
     "saving": "Saving...",
     "save": "Save",

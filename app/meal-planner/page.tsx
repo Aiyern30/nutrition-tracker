@@ -201,6 +201,7 @@ export default function MealPlannerPage() {
     }
 
     setLoading(true);
+    let generationError = t.mealPlanner.generateError;
     try {
       const dateStr = format(selectedDate, "yyyy-MM-dd");
 
@@ -217,6 +218,8 @@ export default function MealPlannerPage() {
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 429) generationError = t.mealPlanner.rateLimitError;
+        if (response.status === 503) generationError = t.common.aiUnavailable;
         throw new Error(data.error || "Failed to generate plan");
       }
 
@@ -224,8 +227,8 @@ export default function MealPlannerPage() {
 
       toast.success("Meal plan generated! Please review and save.");
     } catch (error) {
-      console.error("Analysis failed:", error);
-      toast.error("Failed to generate meal plan. Please try again.");
+      console.error("Meal plan generation failed:", error);
+      toast.error(generationError);
     } finally {
       setLoading(false);
     }
