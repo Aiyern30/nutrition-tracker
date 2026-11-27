@@ -393,7 +393,9 @@
       "How many calories in a chicken Caesar salad?"
     ],
     "inputPlaceholder": "Ask about nutrition, meal ideas, or your diet...",
-    "errorResponse": "Sorry, I encountered an error. Please ensure you have run the 'combine_tables.sql' script to update your database schema.",
+    "errorResponse": "The AI assistant couldn’t reply. Please try again in a moment.",
+    "rateLimitError": "AI chat has reached its request limit. Please try again later.",
+    "saveError": "Your reply is available here, but this conversation couldn’t be saved to history.",
     "noHistory": "No conversations yet.",
     "goToMealPlanner": "Go to Meal Planner"
   },

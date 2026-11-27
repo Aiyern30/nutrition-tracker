@@ -17,7 +17,6 @@ import {
   Bot,
   User,
   AlertCircle,
-  Settings,
   Trash2,
   History,
   MessageSquare,
@@ -37,6 +36,7 @@ import {
 } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLocalizedMetadata } from "@/hooks/use-localized-metadata";
+import { toast } from "sonner";
 
 interface Message {
   id: string;
@@ -44,6 +44,8 @@ interface Message {
   content: string;
   timestamp: Date;
 }
+
+type SavedMessage = Omit<Message, "timestamp"> & { timestamp: string };
 
 interface Conversation {
   id: string;
@@ -112,10 +114,9 @@ export default function ChatPage() {
       }
 
       // Take the last 6 messages for context
-      const lastMessages = data.messages.slice(-6).map((m: any) => ({
-        role: m.role,
-        content: m.content,
-      }));
+      const lastMessages = (data.messages as SavedMessage[])
+        .slice(-6)
+        .map(({ role, content }) => ({ role, content }));
 
       if (lastMessages.length === 0) return;
 
@@ -157,7 +158,7 @@ export default function ChatPage() {
   };
 
   const loadConversation = async (conversationId: string) => {
-    if (!userId) return;
+    if (!userId || isLoading) return;
     setIsLoading(true);
     setCurrentConversationId(conversationId);
 
@@ -170,8 +171,8 @@ export default function ChatPage() {
 
     if (!error && data) {
       // Parse timestamp strings back to Date objects
-      const loadedMessages: Message[] = (data.messages as any[]).map(
-        (msg: any) => ({
+      const loadedMessages: Message[] = (data.messages as SavedMessage[]).map(
+        (msg) => ({
           ...msg,
           timestamp: new Date(msg.timestamp),
         })
@@ -189,7 +190,7 @@ export default function ChatPage() {
   };
 
   const handleSendMessage = async () => {
-    if (!input.trim() || !userId) return;
+    if (!input.trim() || !userId || isLoading) return;
 
     const userMessageContent = input;
     setInput("");
@@ -206,11 +207,9 @@ export default function ChatPage() {
     const updatedMessages = [...messages, newUserMessage];
     setMessages(updatedMessages);
 
+    let finalMessages: Message[];
+    let replyError = t.chat.errorResponse;
     try {
-      let conversationId = currentConversationId;
-      let finalMessages = updatedMessages;
-
-      // 1. Get AI Response First
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -223,24 +222,36 @@ export default function ChatPage() {
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to get response from AI");
+      if (!response.ok) {
+        if (response.status === 429) replyError = t.chat.rateLimitError;
+        throw new Error(`Chat request failed (${response.status})`);
+      }
 
-      const data = await response.json();
-      const aiContent = data.message || "I couldn't generate a response.";
+      const { message } = await response.json();
+      if (typeof message !== "string" || !message.trim()) {
+        throw new Error("Chat response was empty");
+      }
 
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: aiContent,
+        content: message,
         timestamp: new Date(),
       };
 
       finalMessages = [...updatedMessages, aiMessage];
-      setMessages(finalMessages);
+    } catch (error) {
+      console.error("Unable to get a chat reply:", error);
+      setMessages(messages);
+      setInput(userMessageContent);
+      toast.error(replyError);
+      setIsLoading(false);
+      return;
+    }
 
-      // 2. Save to Supabase (Single Table Update)
-      if (!conversationId) {
-        // Create NEW conversation in single table
+    setMessages(finalMessages);
+    try {
+      if (!currentConversationId) {
         const title =
           userMessageContent.slice(0, 40) +
           (userMessageContent.length > 40 ? "..." : "");
@@ -260,26 +271,19 @@ export default function ChatPage() {
         setCurrentConversationId(convData.id);
         fetchConversations(userId);
       } else {
-        // Update EXISTING conversation by replacing messages array
         const { error: updateError } = await supabase
           .from("conversations")
           .update({
             messages: finalMessages,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", conversationId);
+          .eq("id", currentConversationId);
 
         if (updateError) throw updateError;
       }
     } catch (error) {
-      console.error("Chat Error:", error);
-      const errorMessage: Message = {
-        id: Date.now().toString(),
-        role: "assistant",
-        content: t.chat.errorResponse,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      console.error("Unable to save chat history:", error);
+      toast.error(t.chat.saveError);
     } finally {
       setIsLoading(false);
     }
@@ -322,7 +326,12 @@ export default function ChatPage() {
             <div className="flex items-center gap-2">
               <Sheet open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" title="View History">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title="View History"
+                    disabled={isLoading}
+                  >
                     <History className="h-5 w-5 text-muted-foreground" />
                   </Button>
                 </SheetTrigger>
@@ -381,6 +390,7 @@ export default function ChatPage() {
                 variant="default"
                 size="sm"
                 onClick={startNewChat}
+                disabled={isLoading}
                 className="gap-2"
               >
                 <span className="text-xs">{t.chat.newChat}</span>
@@ -585,6 +595,7 @@ export default function ChatPage() {
                 <Input
                   placeholder={t.chat.inputPlaceholder}
                   value={input}
+                  disabled={isLoading}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {

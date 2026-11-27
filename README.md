@@ -80,7 +80,8 @@ Experience the AI-powered nutrition tracker in action:
 
 ### Artificial Intelligence
 
-- **LLM**: [Baidu Ernie 5.0 Thinking](https://aistudio.baidu.com/) (primary) and [Ernie 4.0 8K latest](https://aistudio.baidu.com/) (secondary where applicable)
+- **AI Chat** uses [ERNIE 5.5 Flash Preview (free)](https://openrouter.ai/baidu/ernie-5.5-flash-preview:free) via OpenRouter.
+- **Food Analyzer and Meal Planner** use [Baidu AI Studio](https://aistudio.baidu.com/).
 - **Capabilities**: Image Analysis, Natural Language Processing, Meal Generation.
 
 ---
@@ -92,7 +93,8 @@ Experience the AI-powered nutrition tracker in action:
 - Node.js (v18+)
 - npm or yarn
 - Supabase Project
-- Baidu AI Studio Account (for Ernie API)
+- OpenRouter account for AI Chat
+- Baidu AI Studio account for Food Analyzer and Meal Planner
 
 ### 1. Installation
 
@@ -113,7 +115,10 @@ Create a `.env.local` file in the root directory:
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
-# Baidu AI Studio Access Token
+# OpenRouter API key for AI Chat
+OPENROUTER_API_KEY=your_openrouter_api_key
+
+# Baidu AI Studio access token for Food Analyzer and Meal Planner
 ERNIE_API_KEY=your_access_token
 
 # App URL

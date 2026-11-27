@@ -393,7 +393,9 @@
       "一份鸡肉凯撒沙拉有多少卡路里？"
     ],
     "inputPlaceholder": "询问关于营养、膳食创意或您的饮食...",
-    "errorResponse": "抱歉，我遇到错误。请确保您已运行 'combine_tables.sql' 脚本以更新您的数据库架构。",
+    "errorResponse": "AI 助手暂时无法回复，请稍后重试。",
+    "rateLimitError": "AI 聊天已达到请求上限，请稍后重试。",
+    "saveError": "您仍可在此查看回复，但此对话未能保存到历史记录。",
     "noHistory": "暂无对话。",
     "goToMealPlanner": "前往膳食计划"
   },

@@ -1,26 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-
-const ERNIE_API_KEY = process.env.ERNIE_API_KEY;
-
-// Initialize OpenAI client for Baidu Ernie
-const client = new OpenAI({
-    apiKey: ERNIE_API_KEY || "dummy", // Prevent crash if key is missing, validated below
-    baseURL: "https://aistudio.baidu.com/llm/lmapi/v3",
-});
+import { RateLimitError } from "openai";
+import { openRouter, openRouterChatOptions } from "./openrouter";
 
 export async function POST(request: NextRequest) {
     try {
-        if (!ERNIE_API_KEY) {
+        if (!openRouter) {
+            console.error("OPENROUTER_API_KEY is not set");
             return NextResponse.json(
-                { error: "ERNIE_API_KEY is not set" },
+                { error: "AI chat is unavailable" },
                 { status: 500 }
             );
         }
 
-        const data = await request.json();
+        const data = await request.json().catch(() => null);
 
-        if (!data || !data.messages) {
+        if (!Array.isArray(data?.messages) || data.messages.length === 0) {
             return NextResponse.json(
                 { error: "No messages provided" },
                 { status: 400 }
@@ -65,30 +59,37 @@ export async function POST(request: NextRequest) {
         // Prepend system prompt to the messages list
         const formattedMessages = [systemPrompt, ...messages];
 
-        const response = await client.chat.completions.create({
-            model: "ernie-5.0-thinking-preview",
+        const response = await openRouter.chat.completions.create({
+            ...openRouterChatOptions,
             messages: formattedMessages,
-            max_completion_tokens: 2048,
+            max_tokens: 2048,
             stream: false,
         });
 
-        if (response.choices && response.choices.length > 0) {
+        const message = response.choices?.[0]?.message?.content;
+        if (message?.trim()) {
             return NextResponse.json({
                 success: true,
-                message: response.choices[0].message.content
+                message
             });
         } else {
             return NextResponse.json(
                 { error: "No response from ERNIE" },
-                { status: 500 }
+                { status: 502 }
             );
         }
 
     } catch (error) {
         console.error("Error in chat API:", error);
+        if (error instanceof RateLimitError) {
+            return NextResponse.json(
+                { error: "AI chat rate limit reached" },
+                { status: 429 }
+            );
+        }
         return NextResponse.json(
-            { error: error instanceof Error ? error.message : "Internal Server Error" },
-            { status: 500 }
+            { error: "AI chat request failed" },
+            { status: 502 }
         );
     }
 }

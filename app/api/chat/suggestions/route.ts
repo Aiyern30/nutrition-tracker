@@ -1,20 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-
-const ERNIE_API_KEY = process.env.ERNIE_API_KEY;
-
-const client = new OpenAI({
-  apiKey: ERNIE_API_KEY || "dummy",
-  baseURL: "https://aistudio.baidu.com/llm/lmapi/v3",
-});
+import { openRouter, openRouterChatOptions } from "../openrouter";
 
 export async function POST(request: NextRequest) {
   try {
-    if (!ERNIE_API_KEY) {
-      return NextResponse.json(
-        { error: "ERNIE_API_KEY is not set" },
-        { status: 500 }
-      );
+    if (!openRouter) {
+      return NextResponse.json({ suggestions: [] });
     }
 
     const data = await request.json();
@@ -33,8 +23,8 @@ export async function POST(request: NextRequest) {
                Return STRICTLY a JSON array of strings (no markdown, no extra text):
                ["Question 1", "Question 2", "Question 3", "Question 4"]`;
 
-    const response = await client.chat.completions.create({
-      model: "ernie-5.0-thinking-preview",
+    const response = await openRouter.chat.completions.create({
+      ...openRouterChatOptions,
       messages: [
         { role: "system", content: systemPrompt },
         ...messages,
@@ -46,11 +36,10 @@ export async function POST(request: NextRequest) {
               : "Please generate 4 suggested questions.",
         },
       ],
-      response_format: { type: "json_object" },
-      max_completion_tokens: 500,
+      max_tokens: 500,
     });
 
-    const content = response.choices[0].message.content || "[]";
+    const content = response.choices?.[0]?.message?.content || "[]";
 
     let suggestions: string[] = [];
     try {
@@ -59,23 +48,19 @@ export async function POST(request: NextRequest) {
         .replace(/```json/g, "")
         .replace(/```/g, "")
         .trim();
-      suggestions = JSON.parse(cleanContent);
-      if (!Array.isArray(suggestions)) {
-        suggestions = [];
+      const result: unknown = JSON.parse(cleanContent);
+      if (Array.isArray(result)) {
+        suggestions = result.filter(
+          (entry): entry is string => typeof entry === "string" && entry.trim().length > 0
+        );
       }
-    } catch (e) {
-      console.error("Failed to parse suggestions JSON:", content);
-      suggestions = [];
+    } catch (error) {
+      console.error("Failed to parse chat suggestions:", error instanceof Error ? error.name : error);
     }
 
     return NextResponse.json({ suggestions: suggestions.slice(0, 4) });
   } catch (error) {
     console.error("Error generating suggestions:", error);
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "Internal Server Error",
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({ suggestions: [] });
   }
 }
